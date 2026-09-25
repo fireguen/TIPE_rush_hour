@@ -26,6 +26,10 @@ type 'a file = { mutable entree:'a list; mutable sortie:'a list}
 (*-------------------------- Exeption -----------------------------*)
 (*-----------------------------------------------------------------*)
 
+let presence_solution = ref (false)
+let solution = ref {dim = (0,0);vlist = []}
+
+
 exception Invalid_movement
 
 exception Trouve of arbre
@@ -358,6 +362,8 @@ let rec aux_1er_essai_rbt (pf_parent : plateau file)(af_parent : arbre file) (pf
                           (* Ajout plateau enfant a liste enfants generation actuelle *)
                           Hashtbl.add  dico (intp + decalage) intp;            (* Ajout de p en tant que parent de cette position          *)
 
+                          if v.id = Rouge && intp mod dim_p = dim_p - v.taille-1 then (presence_solution := true;solution := p1);
+
                           let na = new_arbre (intp + decalage) in (enfile af_enfant na(*; ajouter_noeud na ap*))) (* Ajout du noeud associe a plateau enfant a la file af_enfant *)
 
                       else ();)
@@ -526,15 +532,14 @@ let solution_dans_tab_hach (dico : (plateau,int) Hashtbl.t) (p_dim : int) (rouge
 
 
 
-
 let ()=
 
 (****************************************************************************************************************************)
 (*                                                                                                                          *)
-  let nombre_de_generations_a_afficher = 100 in       (* Nombre de generation de plateaux a afficher (0 = position initiale) *)
-  let dim_t = 7 in                                   (* Dimension du plateau de la position initiale si celui-ci est carre  *)
+  let nombre_de_generations_a_afficher = 100 in      (* Nombre de generation de plateaux a afficher (0 = position initiale) *)
+  let dim_t = 6 in                                  (* Dimension du plateau de la position initiale si celui-ci est carre  *)
   let t = creer_plateau dim_t dim_t in               (* Position initiale vide. Remplir avec les voitures ci-apres si voulu *)
-  let vRouge = creer_voiture Rouge 2 true 0 2 in          (* Voiture Rouge. Par defaut placee horizontale sur la deuxieme ligne  *)
+  let vRouge = creer_voiture Rouge 2 true 0 2 in     (* Voiture Rouge. Par defaut placee horizontale sur la deuxieme ligne  *)
   let v2 = creer_voiture (Autre 3) 2 true 0 5 in     (*    Voiture horizontale ( taille 2 ) d'identifiant 3  ( max 18 )     *)
   let v3 = creer_voiture (Autre 5) 2 false 2 0 in    (*    Voiture vertical    ( taille 2 ) d'identifiant 5  ( max 18 )     *)
   let v4 = creer_voiture (Autre 12) 3 true 3 3 in    (*    Camion horizontale  ( taille 3 ) d'identifiant 12 ( max 18 )     *)
@@ -555,7 +560,7 @@ let ()=
   ajouter_voiture t v5;*)
   
   let i , j = ref 2 , ref 0 in
-  while !i < 12 && !j < 100 do 
+  while !i < 14 && !j < 100 do 
     let taille = (Random.int 2) + 2 in
     let hor = !i >= Random.int (2*(!i)) in 
     let ordonnee = Random.int (dim_t) in
@@ -598,7 +603,17 @@ let ()=
     done;*)
 
     let ffa = _1er_essai_rbt !f !fa dim_t gen_cour dico in match ffa with |(a,b)-> (f:=a;fa:=b);
-    if solution_dans_tab_hach gen_cour dim_t vRouge i then raise (Fin "Une solution a été trouvée")
+    if !presence_solution then 
+      (print_newline ();
+      print_ligne 10;
+      print_string "Solution Finale";
+      print_ligne 10;
+      print_newline();
+      print_string "Fin a la generation : ";
+      print_int (i+1);
+      print_newline ();
+      affiche_plateau (!solution);
+      raise (Fin "Une solution a été trouvée"))
     else if est_vide !f then raise (Fin "Il n'y a aucune solutions")
     else Hashtbl.clear gen_cour
 
