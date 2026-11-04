@@ -1,0 +1,4 @@
+- nb voitures
+- nb coups 
+- symétrie des coups
+- nb coups possibles
