@@ -1,0 +1,161 @@
+Ah, dans ce cas Rush Hour est un cas beaucoup plus intéressant, parce qu'on peut définir la difficulté de manière assez objective à partir de la structure du problème.
+
+Le jeu officiel comporte bien 40 défis répartis en quatre catégories de difficulté, mais cette classification commerciale ne nous dit pas précisément pourquoi un niveau est plus difficile qu'un autre. 
+T
+ThinkFun
++1
+
+Pour Rush Hour, je mesurerais surtout 4 choses
+1. La longueur de la solution optimale
+C'est probablement le premier indicateur à calculer.
+
+Pour chaque configuration, on cherche la solution nécessitant le nombre minimal de déplacements.
+
+Par exemple :
+
+Niveau A : solution optimale = 6 mouvements
+
+Niveau B : 12 mouvements
+
+Niveau C : 24 mouvements
+
+À première vue, C est plus difficile.
+
+Il existe d'ailleurs des travaux scientifiques utilisant explicitement la longueur de la solution optimale pour classer des problèmes de Rush Hour. Une étude récente sur le raisonnement humain a utilisé une recherche exhaustive pour déterminer le nombre minimal de mouvements et a ensuite étudié son lien avec le comportement des joueurs. Elle observe notamment que les participants produisent des solutions plus longues lorsque la solution optimale est plus longue. 
+S
+Springer Nature Link
+
+Mais ce n'est pas suffisant.
+
+2. Le nombre de solutions / alternatives
+C'est là que Rush Hour devient particulièrement intéressant.
+
+Imagine deux niveaux avec une solution optimale de 15 mouvements :
+
+Niveau A
+
+→ → → → → → → → → → → → → → →
+
+Il existe énormément de façons de progresser et beaucoup d'erreurs peuvent être corrigées.
+
+Niveau B
+
+→ → → → → → → → → → → → → → →
+
+Mais une seule séquence de décisions fonctionne réellement.
+
+Le niveau B peut être beaucoup plus difficile pour un humain, malgré une longueur optimale identique.
+
+Des travaux et implémentations consacrés spécifiquement à Rush Hour utilisent justement cette idée : difficulté liée à la fois à la longueur de la solution optimale et au nombre de solutions possibles. 
+G
+GitHub
+
+C'est une distinction que je trouve particulièrement pertinente pour ton problème.
+
+3. Le nombre de choix possibles à chaque étape
+On peut représenter Rush Hour comme un graphe d'états :
+
+             ┌── déplacement A ── ...
+             │
+État initial ┼── déplacement B ── ...
+             │
+             ├── déplacement C ── ...
+             │
+             └── déplacement D ── ...
+
+Chaque configuration du plateau est un état.
+
+Chaque déplacement légal mène à un nouvel état.
+
+La difficulté dépend alors notamment de la taille et de la structure de cet espace de recherche. Une étude expérimentale portant sur 45 problèmes de Rush Hour a justement étudié leurs espaces d'états : ceux-ci allaient d'environ 600 à 80 000 états, avec des temps médians humains allant d'environ 15 secondes à 11 minutes selon les problèmes. 
+R
+ResearchGate
+
+C'est très intéressant pour toi : cela donne une base expérimentale pour dire que la difficulté ne se résume pas au nombre de mouvements de la solution.
+
+4. La profondeur des dépendances
+Et c'est probablement le facteur le plus intéressant pour expliquer la difficulté humaine.
+
+Prenons :
+
+Pour déplacer la voiture rouge, je dois déplacer A.
+
+Mais A est bloquée :
+
+Pour déplacer A, je dois déplacer B.
+
+B est bloquée :
+
+Pour déplacer B, je dois déplacer C.
+
+Donc :
+
+Rouge
+  ↓
+  A
+  ↓
+  B
+  ↓
+  C
+  ↓
+  D
+
+Le joueur doit anticiper plusieurs niveaux de raisonnement.
+
+Une étude récente sur Rush Hour modélise précisément ce phénomène avec des arbres AND-OR : l'objectif « sortir la voiture rouge » crée des sous-objectifs (« débloquer telle voiture »), qui peuvent eux-mêmes nécessiter d'autres sous-objectifs. 
+S
+Springer Nature Link
+
+C'est une métrique que je considérerais comme extrêmement pertinente pour construire une difficulté de niveau.
+
+Donc, pour ton Rush Hour, je proposerais ce modèle
+Pour chaque niveau, calculer automatiquement :
+
+Mesure	Signification
+L = longueur solution optimale	Combien de mouvements sont réellement nécessaires
+S = nombre de solutions	Combien de chemins différents permettent de résoudre le niveau
+B = branching factor	Combien de choix le joueur rencontre
+D = profondeur de dépendance	Combien de niveaux d'anticipation sont nécessaires
+E = espace d'états exploré	Quantité de configurations potentiellement pertinentes
+R = risque d'erreur	À quel point une mauvaise décision éloigne de la solution
+
+Et surtout, je ne sommerais pas simplement ces variables.
+
+Je chercherais plutôt à construire un modèle qui explique la difficulté humaine :
+
+Difficult
+e
+ˊ
+ humaine
+≈
+f
+(
+L
+,
+  
+D
+,
+  
+B
+,
+  
+S
+,
+  
+R
+)
+
+avec validation par des tests joueurs.
+
+Et il y a un point particulièrement important
+Pour Rush Hour, le nombre de déplacements de la solution n'est probablement pas une bonne mesure suffisante de difficulté.
+
+Un niveau avec une solution optimale de 20 mouvements peut être facile si le joueur trouve naturellement ces mouvements.
+
+Un autre avec seulement 12 mouvements peut être difficile si le joueur doit découvrir une séquence contre-intuitive.
+
+C'est cohérent avec les travaux sur Rush Hour : la distinction entre le nombre de mouvements optimal et la difficulté effective pour un humain est importante. 
+P
+PubMed Central (PMC)
++1
+
