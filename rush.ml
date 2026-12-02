@@ -16,7 +16,7 @@ type voiture= {id:ide;taille:int;hor:bool; emp:coord}
 
 
 type direction = Droite|Gauche|Haut|Bas|Immobile
-type plateau = {dim : int*int ; mutable varray: voiture option array }
+type plateau = {dim : int*int ; mutable vlist: voiture list }
 
 type arbre = Noeud of int * arbre list
 type 'a file = { mutable entree:'a list; mutable sortie:'a list}
@@ -27,7 +27,7 @@ type 'a file = { mutable entree:'a list; mutable sortie:'a list}
 (*-----------------------------------------------------------------*)
 
 let presence_solution = ref (false)
-let solution = ref {dim = (0,0);varray = [||]}
+let solution = ref {dim = (0,0);vlist = []}
 
 
 exception Invalid_movement
@@ -36,7 +36,10 @@ exception Trouve of arbre
 
 exception Found
 
-exception Fin of string 
+exception Fin_Solution_Trouvee of int
+
+exception Fin_Aucune_Solution
+
 
 (*-----------------------------------------------------------------*)
 (*----------------------------- Arbre -----------------------------*)
@@ -68,7 +71,6 @@ let find_fils (valeur:int) (arb:arbre):arbre=
                         with | Trouve a -> a
                       end
 
-  
 (*-----------------------------------------------------------------*)
 (*----------------------------- File ------------------------------*)
 (*-----------------------------------------------------------------*)
@@ -96,19 +98,10 @@ let rec defile (fi:'a file): 'a =
 let file_mem (a:'a) (fi:'a file):bool = List.mem a fi.entree || List.mem a fi.sortie
 
 
+
 (*-----------------------------------------------------------------*)
 (*----------------------------- Gestion ---------------------------*)
 (*-----------------------------------------------------------------*)
-
-let id_to_int (id : ide): int =
-  match id with
-  | Rouge -> 0
-  | Autre a -> a
-
-let int_to_id(vale:int):ide=
-  (*rouge si vale =0, (Autre vale) sinon*)
-  if vale=0 then Rouge
-  else (Autre vale)
 
 
 let creer_voiture (i:ide) (t:int) (h:bool) (ixe:int) (i_grec:int):voiture =
@@ -117,11 +110,11 @@ let creer_voiture (i:ide) (t:int) (h:bool) (ixe:int) (i_grec:int):voiture =
 
 
 let creer_plateau (l:int)(h:int):plateau = 
-  (*Cree un plateau de taille l par h contenant un array de voiture de taille n*n contenant None*)
-  {dim = (l,h); varray=Array.make (l*h) None}
+  (*Cree un plateau de taille l par h contenant une liste de voiture vide*)
+  {dim = (l,h); vlist=[]}
 
 let ajouter_voiture (p:plateau) (v:voiture):unit=
-  p.varray.(id_to_int v.id) <- Option.some v
+  p.vlist <- v::p.vlist
 
 
 let dupliquer_voiture (v1:voiture):voiture=
@@ -130,7 +123,7 @@ let dupliquer_voiture (v1:voiture):voiture=
 
     
 let dupliquer_plateau (p:plateau):plateau =
-  {dim=p.dim; varray=Array.map (fun x -> match x with |None -> None | Some v -> Option.some (dupliquer_voiture(v))) p.varray}
+  {dim=p.dim; vlist=List.map (fun x -> dupliquer_voiture(x)) p.vlist}
 
 
 let toucher (v1:voiture) (v2:voiture):bool =
@@ -152,12 +145,14 @@ let toucher (v1:voiture) (v2:voiture):bool =
   (* si v1 horizontale et v2 verticale*)
   else (v1.emp.x+v1.taille-1)>=v2.emp.x && v2.emp.x>=v1.emp.x && ( v2.emp.y+v2.taille-1)>=v1.emp.y && v1.emp.y>=v2.emp.y
 
-
 let trouve_voiture (plat:plateau) (id:ide):voiture=
     (* trouve la voiture qui a l'id id dans plateau*)
-        match plat.varray.(id_to_int id) with 
-        | None -> failwith "cette voiture n'existe pas"
-        | Some v -> v
+    let rec trouve_voiture_dev (vl: voiture list) (id:ide)=
+        match vl with
+        | []-> failwith " il n'existe pas de voiture avec un tel id sur le plateau"
+        | a::b -> if a.id=id then a 
+                  else trouve_voiture_dev b id
+    in trouve_voiture_dev plat.vlist id
 
 
 let deplacer_v (voit:voiture) (d:direction):unit=
@@ -171,20 +166,11 @@ let deplacer_v (voit:voiture) (d:direction):unit=
     | _ -> raise Invalid_movement 
 
 
-let collision_dev (varray: voiture option array) (v1:voiture):bool=
-  let taille=Array.length (varray) in
-  let courant = ref (0) in
-  let res = ref(false) in
-  while !courant < taille do
-    if !courant<> (id_to_int v1.id) then(
-      match varray.(!courant) with
-      | None -> res:= !res||false
-      | Some voit -> res:= !res || toucher voit v1 
-    );
-    courant:= !courant+1
-  done;
-  !res
-
+let rec collision_dev (vlist: voiture list) (v1:voiture):bool=
+  match vlist with
+  | voit::queue -> if voit.id <> v1.id then toucher voit v1 || collision_dev queue v1 else collision_dev queue v1
+  | _-> false (* si liste vide ou comparaison avec sois-meme*)
+  
 
  
 
@@ -197,14 +183,18 @@ let collision (plat:plateau) (id:ide) (dir:direction) :bool=
 
  let v = trouve_voiture plat id in 
   let h,l = plat.dim in  
-  let v1 = dupliquer_voiture v in (deplacer_v v1 dir; (v1.hor && (v1.emp.x < 0 || v1.emp.x+v1.taille-1 >= h)) || ((not v1.hor) && (v1.emp.y < 0 || v1.emp.y+v1.taille-1 >= l)) || (collision_dev plat.varray v1))
+  let v1 = dupliquer_voiture v in (deplacer_v v1 dir; (v1.hor && (v1.emp.x < 0 || v1.emp.x+v1.taille-1 >= h)) || ((not v1.hor) && (v1.emp.y < 0 || v1.emp.y+v1.taille-1 >= l)) || (collision_dev plat.vlist v1))
   
+
+
 
 
 
 (*--------------------------------------------------------------------*)
 (*------------------------------ Robot  ------------------------------*)
 (*--------------------------------------------------------------------*)
+
+
 
 
 
@@ -223,27 +213,31 @@ let rec power (a:int) (n:int):int =
   else a * b * b
 
 
+let id_to_int (id : ide): int =
+  match id with
+  | Rouge -> 0
+  | Autre a -> a
+
+let int_to_id(vale:int):ide=
+  (*rouge si vale =0, (Autre vale) sinon*)
+  if vale=0 then Rouge
+  else (Autre vale)
+
 
 let plat_to_int (plat:plateau):int = 
   (* permet de transformer plat en un entier en fonction du nombre de voitures, de leurs positions et de la taille de plat.
   Chaque entier asssocié à une configuration de plateau ayant un nombre de voiture fixée est unique *)
-  let t_plat1,t_plat2 = plat.dim in
-  let voiture_to_int (varray : voiture option array ) (t_plat : int) : int =
-    let taille=Array.length varray in
-    let valeur_hach = ref (0) in
-    for i=0 to taille-1 do 
-      match varray.(i) with
-        |Some v -> 
-          let a = id_to_int v.id in
-          (* si voiture v horizontale -> ajoute <position en x>*(taille_plateau)^a ou a = 0 si Rouge *)
-          if (v.hor) then valeur_hach:= !valeur_hach + v.emp.x*(power t_plat a)
-          (* si voiture v verticale -> ajoute <position en y>*(taille_plateau)^a ou a = 0 si Rouge *)
-          else valeur_hach:= !valeur_hach + v.emp.y*(power t_plat a)
-        |_ -> ()
-    done;
-    !valeur_hach
-
-  in voiture_to_int plat.varray (max t_plat1 t_plat2)
+  let t_plat1,t_plat2 = plat.dim 
+  in
+  let rec voiture_to_int (v_list : voiture list) (t_plat : int) (valeur_hach : int) : int =
+    match v_list with
+    | [] -> valeur_hach
+    | v :: reste -> (* si voiture v horizontale -> ajoute <position en x>*(taille_plateau)^a ou a = 0 si Rouge *)
+                        let a = id_to_int v.id in 
+                        if (v.hor) then voiture_to_int reste t_plat (valeur_hach + v.emp.x*(power t_plat a))
+                    (* si voiture v verticale -> ajoute <position en y>*(taille_plateau)^a ou a = 0 si Rouge *)
+                        else voiture_to_int reste t_plat (valeur_hach + v.emp.y*(power t_plat a))
+  in voiture_to_int plat.vlist (max t_plat1 t_plat2) 0 
 
 let recupere_int(taille:int)(voit_int):int*int=
   (* recupere et enleve le premier bise en base taille de voit_int*)
@@ -258,12 +252,10 @@ let teleporte_voiture (voit:voiture)(pos:int):unit=
   else
       voit.emp.y<-pos
 
-let teleporte_voiture_array (voits:voiture option array)(id_recherche:int)(position:int):unit=  
-    match voits.(id_recherche) with
-      | Some voit->  teleporte_voiture voit position
-      | None-> raise (Invalid_argument "la voiture recherche n'est pas sur le plateau")
-    
-      
+let rec teleporte_voiture_list (voits:voiture list)(id_recherche:ide)(position:int):unit=
+  match voits with
+  |voit_courant::reste-> if voit_courant.id =id_recherche then teleporte_voiture voit_courant position
+  |[] -> raise (Invalid_argument "la voiture recherche n'est pas sur le plateau")
 
     
 let int_to_plat(pos_init:plateau)(voit_int:int):plateau=
@@ -272,8 +264,9 @@ let int_to_plat(pos_init:plateau)(voit_int:int):plateau=
     let taille1, taille2 = pos_init.dim in
     let size = (max taille1 taille2) in 
     let reste, vale = recupere_int size voit_int in
+    let id_recherche = int_to_id nb in
     if (vale, reste)<>(0,0) then (
-      teleporte_voiture_array   pos_init.varray  nb vale;
+      teleporte_voiture_list   pos_init.vlist    id_recherche vale;
       plateau_from_int pos_init reste (nb+1))
     else 
     ()
@@ -294,30 +287,28 @@ let rec aux_construit_file_enfant (pf_parent : plateau file) (tpf_p : plateau fi
      pf_enfant)                        (* Cas de base ou pf_parent est vide *)
   else 
     let p = defile pf_parent in  (* Selection du prochain plateau dont on va construire les enfants *)
-    let rec ajoute_file_enfants_p (vl : voiture option array): unit = 
+    let rec ajoute_file_enfants_p (vl : voiture list): unit = 
       (* Ajoute toutes les positions atteignables legalement en 1 mouvement de la position observee a la file des enfants *)
-      let taille = Array.length vl  in
-      for i=0 to taille-1 do
-        match vl.(i) with
-        | None -> ()
-        |  Some v  ->(if v.hor then
-                        (if not (collision p v.id Gauche) then 
-                          let p1 = dupliquer_plateau p in let v1 = trouve_voiture p1 v.id in (deplacer_v v1 Gauche ; enfile pf_enfant p1 )
-                        else ();
-                        if not (collision p v.id Droite) then 
-                          let p1 = dupliquer_plateau p in let v1 = trouve_voiture p1 v.id in (deplacer_v v1 Droite ; enfile pf_enfant p1 )
-                        else ();)
+      match vl with 
+      | [] -> ()
+      | v :: tvl ->(if v.hor then
+                      (if not (collision p v.id Gauche) then 
+                        let p1 = dupliquer_plateau p in let v1 = trouve_voiture p1 v.id in (deplacer_v v1 Gauche ; enfile pf_enfant p1 )
+                      else ();
+                      if not (collision p v.id Droite) then 
+                        let p1 = dupliquer_plateau p in let v1 = trouve_voiture p1 v.id in (deplacer_v v1 Droite ; enfile pf_enfant p1 )
+                      else ();)
 
-                      else
-                        (if not (collision p v.id Haut) then 
-                          let p1 = dupliquer_plateau p in let v1 = trouve_voiture p1 v.id in (deplacer_v v1 Haut ; enfile pf_enfant p1 )
-                        else ();
-                        if not (collision p v.id Bas) then 
-                          let p1 = dupliquer_plateau p in let v1 = trouve_voiture p1 v.id in (deplacer_v v1 Bas ; enfile pf_enfant p1 )
-                        else ();)
-                      )
-        done 
-    in (ajoute_file_enfants_p p.varray; enfile tpf_p p; aux_construit_file_enfant pf_parent tpf_p  pf_enfant)
+                    else
+                      (if not (collision p v.id Haut) then 
+                        let p1 = dupliquer_plateau p in let v1 = trouve_voiture p1 v.id in (deplacer_v v1 Haut ; enfile pf_enfant p1 )
+                      else ();
+                      if not (collision p v.id Bas) then 
+                        let p1 = dupliquer_plateau p in let v1 = trouve_voiture p1 v.id in (deplacer_v v1 Bas ; enfile pf_enfant p1 )
+                      else ();)
+
+                    ; ajoute_file_enfants_p tvl)
+    in (ajoute_file_enfants_p p.vlist; enfile tpf_p p; aux_construit_file_enfant pf_parent tpf_p  pf_enfant)
 
 
 
@@ -338,85 +329,83 @@ let rec aux_1er_essai_rbt (pf_parent : plateau file)(af_parent : arbre file) (pf
     !!!!!! ATTENTION !!!!!! : pf_parent et af_parent detruits (= vides) durant l'operation                                               *)
 
 
+
   if (est_vide pf_parent) then (pf_enfant,af_enfant)   (* Cas de base ou pf_parent est vide => Renvoi des files construites *)
   else 
     let p , ap = defile pf_parent , defile af_parent in (* Selection du prochain plateau dont on va construire les enfants et de son arbre associé *)
     if Hashtbl.mem gen_cour p then aux_1er_essai_rbt pf_parent af_parent pf_enfant af_enfant gen_cour dim_p dico
     else
     let intp = plat_to_int p in                         (* Equivalent en entier de p grace a la bijection plat_to_int *)
-    let construit_enfants_p (vl : voiture option array)(gen_cour : (plateau,int) Hashtbl.t): unit = 
+    let rec construit_enfants_p (vl : voiture list)(gen_cour : (plateau,int) Hashtbl.t): unit = 
       (* Ajoute toutes les positions atteignables legalement en 1 mouvement de la position observee a la file des enfants *)
-      let taille=Array.length vl in
-      for i=0 to taille-1 do
-        match vl.(i) with 
-        | None -> ()    (* Renvoi de la liste des positions crees pour l'etape suivante avec un nouveau plateau de la file parent *)
-        | Some v ->begin
-                      let decalage = power dim_p (id_to_int v.id) in (* Representation absolue sous forme d'entier des deplacements possibles de la voiture v *)
-                      (* Variable permettant l'actualisation de la liste des plateau de la generation en cours de creation *)
+      match vl with 
+      | [] -> ()    (* Renvoi de la liste des positions crees pour l'etape suivante avec un nouveau plateau de la file parent *)
+      | v :: tvl ->(begin
+                    let decalage = power dim_p (id_to_int v.id) in (* Representation absolue sous forme d'entier des deplacements possibles de la voiture v *)
+                    (* Variable permettant l'actualisation de la liste des plateau de la generation en cours de creation *)
 
-                      (* Verfication de la presence du plateau obtenu a l'aide d'un deplacement vers la Gauche/Haut (resp Droite/Bas) dans gen_cour
-                        Et dans ce cas, ajout de p en tant que potentiel parent de ces positions. (Utilisation de variables pour reutilisation) *)
-                      
-                      (if v.hor then 
-                        (* Test de deplacements en cas de deplacement horizontal de la voiture *)
-                        (if not (List.mem (intp - decalage) (Hashtbl.find_all dico intp) || collision p v.id Gauche) then 
-                          (* Interdiction de coups remontants aux "grands-parents" + Test collisions Gauche avec les autres voitures         *)
-                          let p1 = dupliquer_plateau p in let v1 = trouve_voiture p1 v.id in 
-                            (deplacer_v v1 Gauche ;                              (* Creation plateau enfant apres un coup car coup valide    *)
-                            enfile pf_enfant p1 ;                                (* Ajout de l'enfant a la file resultat                     *)
-                            (* Ajout plateau enfant a liste enfants generation actuelle *)
-                            Hashtbl.add  dico (intp - decalage) intp;            (* Ajout de p en tant que parent de cette position          *)
+                    (* Verfication de la presence du plateau obtenu a l'aide d'un deplacement vers la Gauche/Haut (resp Droite/Bas) dans gen_cour
+                       Et dans ce cas, ajout de p en tant que potentiel parent de ces positions. (Utilisation de variables pour reutilisation) *)
+                    
+                    (if v.hor then 
+                      (* Test de deplacements en cas de deplacement horizontal de la voiture *)
+                      (if not (List.mem (intp - decalage) (Hashtbl.find_all dico intp) || collision p v.id Gauche) then 
+                        (* Interdiction de coups remontants aux "grands-parents" + Test collisions Gauche avec les autres voitures         *)
+                        let p1 = dupliquer_plateau p in let v1 = trouve_voiture p1 v.id in 
+                          (deplacer_v v1 Gauche ;                              (* Creation plateau enfant apres un coup car coup valide    *)
+                          enfile pf_enfant p1 ;                                (* Ajout de l'enfant a la file resultat                     *)
+                           (* Ajout plateau enfant a liste enfants generation actuelle *)
+                          Hashtbl.add  dico (intp - decalage) intp;            (* Ajout de p en tant que parent de cette position          *)
 
-                            let na = new_arbre (intp - decalage) in (enfile af_enfant na(*; ajouter_noeud na ap*))) (* Ajout du noeud associe a plateau enfant a la file af_enfant *)
+                          let na = new_arbre (intp - decalage) in (enfile af_enfant na(*; ajouter_noeud na ap*))) (* Ajout du noeud associe a plateau enfant a la file af_enfant *)
+
+                      else ();
+
+                      if not (List.mem (intp + decalage) (Hashtbl.find_all dico intp) || collision p v.id Droite) then 
+                        (* Interdiction de coups remontants aux "grands-parents" + Test collisions Droite avec les autres voitures*)
+                        let p1 = dupliquer_plateau p in let v1 = trouve_voiture p1 v.id in 
+                          (deplacer_v v1 Droite ;                              (* Creation plateau enfant apres un coup car coup valide    *)
+                          enfile pf_enfant p1 ;                                (* Ajout de l'enfant a la file resultat                     *)
+                          (* Ajout plateau enfant a liste enfants generation actuelle *)
+                          Hashtbl.add  dico (intp + decalage) intp;            (* Ajout de p en tant que parent de cette position          *)
+
+                          if v.id = Rouge && intp mod dim_p = dim_p - v.taille-1 then (presence_solution := true;solution := p1);
+
+                          let na = new_arbre (intp + decalage) in (enfile af_enfant na(*; ajouter_noeud na ap*))) (* Ajout du noeud associe a plateau enfant a la file af_enfant *)
+
+                      else ();)
+
+                    else
+
+                      (* Test de deplacements en cas de deplacement vertical de la voiture *)
+                      (if not (List.mem (intp - decalage) (Hashtbl.find_all dico intp) || collision p v.id Haut) then 
+                        (* Interdiction de coups remontants aux "grands-parents" + Test collisions Haut avec les autres voitures*)
+                        let p1 = dupliquer_plateau p in let v1 = trouve_voiture p1 v.id in 
+                          (deplacer_v v1 Haut ;                                (* Creation plateau enfant apres un coup car coup valide    *)
+                          enfile pf_enfant p1 ;                                (* Ajout de l'enfant a la file resultat                     *)
+                          (* Ajout plateau enfant a liste enfants generation actuelle *)
+                          Hashtbl.add  dico (intp - decalage) intp;            (* Ajout de p en tant que parent de cette position          *)
+
+                          let na = new_arbre (intp - decalage) in (enfile af_enfant na(*; ajouter_noeud na ap*))) (* Ajout du noeud associe a plateau enfant a la file af_enfant *)
 
                         else ();
 
-                        if not (List.mem (intp + decalage) (Hashtbl.find_all dico intp) || collision p v.id Droite) then 
-                          (* Interdiction de coups remontants aux "grands-parents" + Test collisions Droite avec les autres voitures*)
-                          let p1 = dupliquer_plateau p in let v1 = trouve_voiture p1 v.id in 
-                            (deplacer_v v1 Droite ;                              (* Creation plateau enfant apres un coup car coup valide    *)
-                            enfile pf_enfant p1 ;                                (* Ajout de l'enfant a la file resultat                     *)
-                            (* Ajout plateau enfant a liste enfants generation actuelle *)
-                            Hashtbl.add  dico (intp + decalage) intp;            (* Ajout de p en tant que parent de cette position          *)
+                        if not (List.mem (intp + decalage) (Hashtbl.find_all dico intp) || collision p v.id Bas) then 
+                        (* Interdiction de coups remontants aux "grands-parents" + Test collisions Bas avec les autres voitures*)
+                        let p1 = dupliquer_plateau p in let v1 = trouve_voiture p1 v.id in 
+                          (deplacer_v v1 Bas ;                                 (* Creation plateau enfant apres un coup car coup valide    *)
+                          enfile pf_enfant p1 ;                                (* Ajout de l'enfant a la file resultat                     *)
+                          (* Ajout plateau enfant a liste enfants generation actuelle *)
+                          Hashtbl.add  dico (intp + decalage) intp;            (* Ajout de p en tant que parent de cette position          *)
 
-                            if v.id = Rouge && intp mod dim_p = dim_p - v.taille-1 then (presence_solution := true;solution := p1);
+                          let na = new_arbre (intp + decalage) in (enfile af_enfant na(*; ajouter_noeud na ap*)))
 
-                            let na = new_arbre (intp + decalage) in (enfile af_enfant na(*; ajouter_noeud na ap*))) (* Ajout du noeud associe a plateau enfant a la file af_enfant *)
+                      else ();)
 
-                        else ();)
-
-                      else
-
-                        (* Test de deplacements en cas de deplacement vertical de la voiture *)
-                        (if not (List.mem (intp - decalage) (Hashtbl.find_all dico intp) || collision p v.id Haut) then 
-                          (* Interdiction de coups remontants aux "grands-parents" + Test collisions Haut avec les autres voitures*)
-                          let p1 = dupliquer_plateau p in let v1 = trouve_voiture p1 v.id in 
-                            (deplacer_v v1 Haut ;                                (* Creation plateau enfant apres un coup car coup valide    *)
-                            enfile pf_enfant p1 ;                                (* Ajout de l'enfant a la file resultat                     *)
-                            (* Ajout plateau enfant a liste enfants generation actuelle *)
-                            Hashtbl.add  dico (intp - decalage) intp;            (* Ajout de p en tant que parent de cette position          *)
-
-                            let na = new_arbre (intp - decalage) in (enfile af_enfant na(*; ajouter_noeud na ap*))) (* Ajout du noeud associe a plateau enfant a la file af_enfant *)
-
-                          else ();
-
-                          if not (List.mem (intp + decalage) (Hashtbl.find_all dico intp) || collision p v.id Bas) then 
-                          (* Interdiction de coups remontants aux "grands-parents" + Test collisions Bas avec les autres voitures*)
-                          let p1 = dupliquer_plateau p in let v1 = trouve_voiture p1 v.id in 
-                            (deplacer_v v1 Bas ;                                 (* Creation plateau enfant apres un coup car coup valide    *)
-                            enfile pf_enfant p1 ;                                (* Ajout de l'enfant a la file resultat                     *)
-                            (* Ajout plateau enfant a liste enfants generation actuelle *)
-                            Hashtbl.add  dico (intp + decalage) intp;            (* Ajout de p en tant que parent de cette position          *)
-
-                            let na = new_arbre (intp + decalage) in (enfile af_enfant na(*; ajouter_noeud na ap*)))
-
-                        else ();)
-
-                      )  end
-      done
+                    ; construit_enfants_p tvl gen_cour)  end)
 
     in (Hashtbl.add gen_cour p intp;
-      construit_enfants_p p.varray gen_cour;      (* Construction des enfants de p *)
+      construit_enfants_p p.vlist gen_cour;      (* Construction des enfants de p *)
       remove_all dico intp;                      (* Liberation de l'espace de stockage du dictionnaire *) 
       aux_1er_essai_rbt pf_parent af_parent pf_enfant af_enfant gen_cour dim_p dico)  
       (* Nouvel appel de la fonction sur le plateau suivant de la file tout en 
@@ -433,10 +422,31 @@ let _1er_essai_rbt (pf_parent : plateau file)(af_parent : arbre file) (dim_p : i
 
 
 
+let solution_parcours_largeur (nombre_de_generations_a_afficher:int)(t:plateau)(arb:arbre)(dim_t:int) (gen_cour : (plateau,int) Hashtbl.t )(dico : (int,int) Hashtbl.t): int option = 
 
-(*
+  let f = ref {entree = [t]; sortie = []} in 
+  let fa = ref {entree = [arb]; sortie = []} in
+  
+  try
+    for i = 0 to nombre_de_generations_a_afficher do
+      let ffa = _1er_essai_rbt !f !fa dim_t gen_cour dico in match ffa with |(a,b)-> (f:=a;fa:=b);
+      if !presence_solution then 
+        raise (Fin_Solution_Trouvee i)
+      else if est_vide !f then 
+        raise Fin_Aucune_Solution
+      else 
+        Hashtbl.clear gen_cour
+    done
+
+    ;None
+
+  with 
+    |Fin_Solution_Trouvee i -> Some (i+1)
+    |Fin_Aucune_Solution -> None
+  (*
+
 let rec enfants_of_p (pf : plateau file) (p : plateau) (parbre : arbre) (enfantsl : int file): int file = 
-    match p.varray with
+    match p.vlist with
     | [] -> enfantsl
     | v::tvl -> let idv = match v.ide with |Rouge -> 0 |Autre x -> x in
                 let Noeud n al = parbre in 
@@ -451,6 +461,68 @@ let recherche_solution (p : plateau) : int list * arbre =
   
 *)
 
+let heuristique (p:plateau):int = 0
+
+module M = struct
+  type t = plateau
+  let compare (p1:plateau)(p2:plateau): int = (heuristique p1 - heuristique p2)
+end
+
+module P = Pqueue.Makemin (M)
+
+
+let add_enfants_pq (p:plateau)(todo:P.t):unit = 
+  let i = ref 0 in 
+  let b = ref true in
+  while !i < p.dim.(0)*p.dim.(1) && !b do 
+    match p.varray.(i) with
+    | None -> b:= false
+    | Some v -> 
+      (if v.hor && not (collision p v Gauche) then 
+        (let p_bis = dupliquer_plateau p;
+        deplacer_v (p_bis.varray.(id_to_int(v.id))) Gauche;
+        P.add todo p_bis);
+      if v.hor && not (collision p v Droite) then 
+        (let p_bis = dupliquer_plateau p;
+        deplacer_v (p_bis.varray.(id_to_int(v.id))) Droite;
+        P.add todo p_bis);
+      if not v.hor && not (collision p v Haut) then 
+        (let p_bis = dupliquer_plateau p;
+        deplacer_v (p_bis.varray.(id_to_int(v.id))) Haut;
+        P.add todo p_bis);
+      if not v.hor && not (collision p v Bas) then 
+        (let p_bis = dupliquer_plateau p;
+        deplacer_v (p_bis.varray.(id_to_int(v.id))) Bas;
+        P.add todo p_bis);)
+  done
+
+
+
+
+let a_etoile (heuristique : plateau -> float) (p : plateau) : unit = 
+  (**)
+  let fin = ref false in
+  let visites = Hashtbl.create 50 in (* table des visites *)
+  let todo = P.create () in 
+  P.add todo p;
+  while not (P.is_empty todo) && not !fin do
+    let courant = P.pop todo in
+    if courant.varray.(0).emp.x = courant.dim.(0) - (courant.varray.(0).taille-1) then 
+      fin := true;
+    if not (Hashtbl.mem visites courant) then
+      Hashtbl.add visites courant true;
+      add_enfants_pq p todo;
+  done
+
+
+
+
+
+  
+
+
+
+
 
 (*--------------------------------------------------------------------*)
 (*----------------------- Interface Utilisateur ----------------------*)
@@ -459,25 +531,22 @@ let recherche_solution (p : plateau) : int list * arbre =
     
 let plateau_vers_matrice (p: plateau):ide array array =
   (*Transforme un plateau en matrice pour l'impression ecran et le retour visuel*)
+  let v1 = creer_voiture (Autre 0) (0) (true) (0) (0) in
 
   let dim1,dim2 = p.dim in
 
-  let placer_voiture_dev (varray: voiture option array) (mat: ide array array):ide array array =
-    (*Place les differentes voitures du plateau stockees dans varray dans une matrice mat. v est la voiture a 
+  let rec placer_voiture_dev (vlist: voiture list) (v:voiture) (mat: ide array array):ide array array =
+    (*Place les differentes voitures du plateau stockees dans vlist dans une matrice mat. v est la voiture a 
       placer et elle est placee entierement dans la matrice avant une seconde iteration de placer-voiture-dev. *)
-      let taille = Array.length varray in
-      for i=0 to taille -1 do
-        match varray.(i) with
-        | None -> ()                                                (* si cette voiture n'existe pas*) 
-        | Some v ->(                                                 (* si cette voiture existe*)
-                    for i = 0 to (v.taille-1) do 
-                      if v.hor then mat.(v.emp.y).(v.emp.x + (i)) <- v.id     (* Place la voiture par case    *)
-                      else mat.(v.emp.y + (i)).(v.emp.x) <- v.id              (* qu'elle occupe case par case *)
-                    done)
-      done;
-      mat
-  in 
-  placer_voiture_dev (p.varray) (Array.make_matrix dim1 dim2 (Autre 0))  
+      for i = 0 to (v.taille-1) do 
+        if v.hor then mat.(v.emp.y).(v.emp.x + (i)) <- v.id     (* Place la voiture par case    *)
+        else mat.(v.emp.y + (i)).(v.emp.x) <- v.id              (* qu'elle occupe case par case *)
+      done ;
+      match vlist with 
+      | [] -> mat                                               (* Appel de la fonction de nouveau *) 
+      | v2 :: tvlist -> placer_voiture_dev tvlist v2 mat        (* avec la voiture suivante        *)
+    in placer_voiture_dev (p.vlist) v1 (Array.make_matrix dim1 dim2 (Autre 0))   (* Appel initial avec une matrice et 
+                                                                              une voiture vide (taille 0)      *)
 
                                                                               
 
@@ -486,17 +555,17 @@ let plateau_vers_matrice (p: plateau):ide array array =
 (*--------------------------------------------------------------------*)
 
 let rec print_ligne (n:int):unit = 
-  (*Affiche une ligne de 4*n _ *)
-  if n = 0 then () 
-  else (print_string "_____" ; print_ligne (n-1))
-
-let print_id (i:ide):unit = 
-  (*Affiche la valeur associee au type ide en entree*)
-  match i with
-  | Rouge -> print_string "R "
-  | Autre 0 -> print_string "  "
-  | Autre x -> (if x < 10 then print_char ' ' else () ; print_int x)
-
+    (*Affiche une ligne de 4*n _ *)
+    if n = 0 then () 
+    else (print_string "_____" ; print_ligne (n-1))
+  
+  let print_id (i:ide):unit = 
+    (*Affiche la valeur associee au type ide en entree*)
+    match i with
+    | Rouge -> print_string "R "
+    | Autre 0 -> print_string "  "
+    | Autre x -> (if x < 10 then print_char ' ' else () ; print_int x)
+  
   
 
 let affiche_plateau (p1:plateau):unit = 
@@ -558,7 +627,7 @@ let ()=
 (****************************************************************************************************************************)
 (*                                                                                                                          *)
   let nombre_de_generations_a_afficher = 100 in      (* Nombre de generation de plateaux a afficher (0 = position initiale) *)
-  let dim_t = 8 in                                  (* Dimension du plateau de la position initiale si celui-ci est carre  *)
+  let dim_t = 06 in                                  (* Dimension du plateau de la position initiale si celui-ci est carre  *)
   let t = creer_plateau dim_t dim_t in               (* Position initiale vide. Remplir avec les voitures ci-apres si voulu *)
   let vRouge = creer_voiture Rouge 2 true 0 2 in     (* Voiture Rouge. Par defaut placee horizontale sur la deuxieme ligne  *)
   let v2 = creer_voiture (Autre 3) 2 true 0 5 in     (*    Voiture horizontale ( taille 2 ) d'identifiant 3  ( max 18 )     *)
@@ -581,7 +650,7 @@ let ()=
   ajouter_voiture t v5;*)
   
   let i , j = ref 2 , ref 0 in
-  while !i < 10 && !j < 100 do 
+  while !i < 24 && !j < 100 do 
     let taille = (Random.int 2) + 2 in
     let hor = !i >= Random.int (2*(!i)) in 
     let ordonnee = Random.int (dim_t) in
@@ -590,7 +659,7 @@ let ()=
       (if ordonnee = 2 then creer_voiture (Autre !i) ( taille ) ( hor ) (Random.int (dim_t - taille + 1)) (ordonnee + 1)
       else creer_voiture (Autre !i) ( taille ) ( hor ) (Random.int (dim_t - taille + 1)) (ordonnee))
     else creer_voiture (Autre !i) ( taille ) ( hor ) (ordonnee) (Random.int (dim_t - taille + 1))
-    in if not (collision_dev t.varray vrand ) then (incr i ;ajouter_voiture t vrand) else (incr j)
+    in if not (collision_dev t.vlist vrand ) then (incr i ;ajouter_voiture t vrand) else (incr j)
   done;
 
 
@@ -600,13 +669,59 @@ let ()=
   (print_newline ();
   print_string "#####################################################################################################################################";
   print_newline();
-  let f = ref {entree = [t]; sortie = []} in 
-  let fa = ref {entree = [arb]; sortie = []} in
-  
   affiche_plateau t;
-  
-  for i = 0 to nombre_de_generations_a_afficher do
-    (*print_newline ();
+  let iopt = solution_parcours_largeur nombre_de_generations_a_afficher t arb dim_t gen_cour dico in
+  (match iopt with
+  |Some inonopt ->
+    (print_newline ();
+    print_ligne 10;
+    print_string "Solution Finale";
+    print_ligne 10;
+    print_newline();
+    print_string "Fin a la génération : ";
+    print_int (inonopt);
+    print_newline ();
+    affiche_plateau (!solution);
+    print_newline();
+    print_string "Une Solution a été trouvée";
+    print_newline();
+    print_newline())
+  |None ->
+    (print_newline();
+    print_string "Il n'y a pas de Solutions ";
+    print_newline();
+    print_newline())
+
+  )))
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  (*print_newline ();
     print_newline ();
     print_string "Gen "; print_int i;
     print_newline ();
@@ -622,22 +737,3 @@ let ()=
       let plat = defile refill_file in
       enfile !f plat;
     done;*)
-
-    let ffa = _1er_essai_rbt !f !fa dim_t gen_cour dico in match ffa with |(a,b)-> (f:=a;fa:=b);
-    if !presence_solution then 
-      (print_newline ();
-      print_ligne 10;
-      print_string "Solution Finale";
-      print_ligne 10;
-      print_newline();
-      print_string "Fin a la generation : ";
-      print_int (i+1);
-      print_newline ();
-      affiche_plateau (!solution);
-      raise (Fin "Une solution a été trouvée"))
-    else if est_vide !f then raise (Fin "Il n'y a aucune solutions")
-    else Hashtbl.clear gen_cour
-
-  done))
-
-
